@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>战斗数值模拟器 · Combat Balance Sandbox</title>
+<style>
+  :root{
+    --ink:#1f2a37; --sub:#6b7280; --line:#e5e7eb; --bg:#f6f7f9;
+    --acc:#c8452d; --acc2:#2f6f6b; --card:#fff;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:14px/1.6 "Microsoft YaHei","PingFang SC",-apple-system,sans-serif;
+  }
+  header{
+    padding:22px 28px 18px; background:#fff; border-bottom:1px solid var(--line);
+    display:flex; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; gap:12px;
+  }
+  h1{margin:0; font-size:20px; letter-spacing:.5px}
+  h1 small{display:block; font-size:12px; color:var(--sub); font-weight:400; letter-spacing:0; margin-top:4px}
+  .hint{font-size:12px; color:var(--sub); max-width:460px; text-align:right}
+  main{max-width:1280px; margin:0 auto; padding:20px 24px 60px}
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:18px}
+  @media(max-width:980px){ .grid{grid-template-columns:1fr} }
+  .card{background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px}
+  .card h2{margin:0 0 4px; font-size:14px; letter-spacing:.5px}
+  .card h2 .tag{
+    font-size:11px; font-weight:400; color:#fff; background:var(--ink);
+    border-radius:999px; padding:2px 8px; margin-left:8px; vertical-align:2px;
+  }
+  .card.b h2 .tag{background:var(--acc2)}
+  .sub{font-size:11.5px; color:var(--sub); margin:0 0 12px}
+  .row{display:grid; grid-template-columns:86px 1fr 66px; align-items:center; gap:10px; margin:9px 0}
+  .row label{font-size:12.5px; color:var(--sub)}
+  .row input[type=range]{width:100%; accent-color:var(--acc)}
+  .card.b .row input[type=range]{accent-color:var(--acc2)}
+  .row output{font-variant-numeric:tabular-nums; font-size:13px; text-align:right}
+  .kpis{display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:18px 0}
+  @media(max-width:760px){ .kpis{grid-template-columns:repeat(2,1fr)} }
+  .kpi{background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px}
+  .kpi .k{font-size:11.5px; color:var(--sub)}
+  .kpi .v{font-size:22px; font-weight:700; letter-spacing:.3px; margin-top:2px}
+  .kpi .v small{font-size:12px; font-weight:400; color:var(--sub)}
+  .verdict{
+    margin:0 0 18px; padding:14px 18px; border-radius:10px; background:#fff;
+    border:1px solid var(--line); border-left:4px solid var(--acc);
+    display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap;
+  }
+  .verdict b{font-size:16px}
+  canvas{display:block; width:100%; height:auto}
+  .two{display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:18px}
+  @media(max-width:980px){ .two{grid-template-columns:1fr} }
+  .legend{display:flex; gap:16px; font-size:11.5px; color:var(--sub); margin-top:6px}
+  .legend i{display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px}
+  table{width:100%; border-collapse:collapse; font-size:12.5px}
+  th,td{padding:6px 8px; border-bottom:1px solid var(--line); text-align:right; font-variant-numeric:tabular-nums}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--sub); font-weight:400; font-size:11.5px}
+  .tools{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:14px}
+  button{
+    font:inherit; font-size:12.5px; padding:7px 14px; border-radius:8px; cursor:pointer;
+    border:1px solid var(--ink); background:var(--ink); color:#fff;
+  }
+  button.ghost{background:#fff; color:var(--ink)}
+  button:hover{opacity:.88}
+  .io{display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--sub)}
+  .io input{width:72px; font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px; text-align:right}
+  footer{margin-top:26px; font-size:11.5px; color:var(--sub); line-height:1.8}
+  code{background:#eef0f3; padding:1px 5px; border-radius:4px; font-size:11.5px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>战斗数值模拟器
+    <small>Combat Balance Sandbox · 单文件、离线、可复现</small>
+  </h1>
+  <p class="hint">拖动参数看结果怎么变。左栏是角色 A，右栏是角色 B；防御、生命属于挨打的一方。</p>
+</header>
+
+<main>
+
+  <div class="grid">
+    <section class="card a">
+      <h2>角色 A<span class="tag">攻方 1</span></h2>
+      <p class="sub">进攻属性 + 自身生存属性</p>
+      <div id="paramsA"></div>
+    </section>
+    <section class="card b">
+      <h2>角色 B<span class="tag">攻方 2</span></h2>
+      <p class="sub">进攻属性 + 自身生存属性</p>
+      <div id="paramsB"></div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:18px">
+    <h2>全局规则</h2>
+    <p class="sub">抗性与增伤在双方之间取同一个值，方便对比；等级差用于验证「等级压制」。</p>
+    <div class="grid" id="paramsG"></div>
+  </section>
+
+  <div class="kpis" id="kpis"></div>
+  <div class="verdict" id="verdict"></div>
+
+  <div class="two">
+    <section class="card">
+      <h2>击杀时间对攻击力的敏感性</h2>
+      <p class="sub">横轴：攻击力倍率（0.5×–1.5×）；纵轴：击杀对方所需秒数。曲线越平，这个属性越不值钱。</p>
+      <canvas id="cvSens" width="720" height="360"></canvas>
+      <div class="legend">
+        <span><i style="background:#c8452d"></i>A 击杀 B</span>
+        <span><i style="background:#2f6f6b"></i>B 击杀 A</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>击杀时间分布（蒙特卡洛）</h2>
+      <p class="sub">每一击独立判定暴击。期望值只有一个数，实际对局是一整条分布——方差大的角色，手感会很「赌」。</p>
+      <canvas id="cvHist" width="720" height="360"></canvas>
+      <div class="legend" id="histLegend"></div>
+    </section>
+  </div>
+
+  <div class="two">
+    <section class="card">
+      <h2>明细</h2>
+      <p class="sub">单次期望伤害的拆解，方便定位是哪一项在起作用。</p>
+      <table id="tblDetail"></table>
+    </section>
+
+    <section class="card">
+      <h2>反推：给定目标击杀时间</h2>
+      <p class="sub">这是「设计」而不是「计算」——先定体验目标，再反推需要的属性。</p>
+      <div class="tools">
+        <span class="io">希望 A 在 <input id="targetTTK" type="number" value="20" min="1" step="0.5"> 秒内击杀 B</span>
+      </div>
+      <div class="tools">
+        <span class="io">→ A 需要攻击力约为 <b id="reqAtk" style="color:var(--acc);font-size:15px">—</b></span>
+      </div>
+      <div class="tools">
+        <span class="io">换算成套数：当前攻击力的 <b id="reqMul" style="color:var(--acc);font-size:15px">—</b> 倍</span>
+      </div>
+      <div class="tools">
+        <button id="btnApply">套用到 A</button>
+        <button class="ghost" id="btnReset">恢复默认</button>
+        <button class="ghost" id="btnCsv">导出参数与结果 CSV</button>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    伤害模型：<code>伤害 = 攻击力 × 倍率 × (1 − 防御/(防御+800+8×攻击者等级)) × (1 − 抗性) × (1 + 增伤) × (1 + 暴击率×(暴击伤害−1))</code><br>
+    击杀时间 = 目标生命 ÷ (单次期望伤害 × 攻速)。分布图用 4000 次模拟，逐击判定暴击。<br>
+    参数改动只影响本页，不会上传任何数据。
+  </footer>
+</main>
+
+<script>
+"use strict";
+
+/* ============================================================
+   参数定义
+   ============================================================ */
+const SPEC_A = [
+  {k:"atk",   n:"攻击力",    min:100, max:5000, step:10,  v:1200},
+  {k:"mult",  n:"技能倍率",  min:0.5, max:8,    step:0.1, v:2.4},
+  {k:"aps",   n:"攻速(次/秒)",min:0.2, max:4,   step:0.05,v:1.2},
+  {k:"cr",    n:"暴击率",    min:0,   max:1,    step:0.01,v:0.55, pct:true},
+  {k:"cd",    n:"暴击伤害",  min:1.2, max:3.5,  step:0.05,v:1.8,  pctTxt:true},
+  {k:"hp",    n:"生命",      min:5000,max:200000,step:1000,v:62000},
+  {k:"def",   n:"防御",      min:0,   max:4000, step:50,  v:1450}
+];
+const SPEC_B = [
+  {k:"atk",   n:"攻击力",    min:100, max:5000, step:10,  v:1050},
+  {k:"mult",  n:"技能倍率",  min:0.5, max:8,    step:0.1, v:1.9},
+  {k:"aps",   n:"攻速(次/秒)",min:0.2, max:4,   step:0.05,v:1.4},
+  {k:"cr",    n:"暴击率",    min:0,   max:1,    step:0.01,v:0.35, pct:true},
+  {k:"cd",    n:"暴击伤害",  min:1.2, max:3.5,  step:0.05,v:1.6,  pctTxt:true},
+  {k:"hp",    n:"生命",      min:5000,max:200000,step:1000,v:58000},
+  {k:"def",   n:"防御",      min:0,   max:4000, step:50,  v:1650}
+];
+const SPEC_G = [
+  {k:"res",   n:"抗性",      min:-0.5,max:0.8,  step:0.01,v:0.10, pct:true},
+  {k:"bonus", n:"增伤",      min:0,   max:1.5,  step:0.01,v:0.25, pct:true},
+  {k:"lvDiff",n:"等级差",    min:-20, max:20,   step:1,   v:0}
+];
+
+const state = {A:{}, B:{}, G:{}};
+const DEF = {A:{...SPEC_A.reduce((o,p)=>(o[p.k]=p.v,o),{})},
+             B:{...SPEC_B.reduce((o,p)=>(o[p.k]=p.v,o),{})},
+             G:{...SPEC_G.reduce((o,p)=>(o[p.k]=p.v,o),{})}};
+
+/* ============================================================
+   模型
+   ============================================================ */
+/* ===== MODEL START ===== */
+const BASE_LEVEL = 90;
+
+function defMitigation(def, atkLevel){
+  const K = 800 + 8 * atkLevel;
+  return def / (def + K);
+}
+
+function critFactor(cr, cd){
+  return 1 + cr * (cd - 1);
+}
+
+function hitDamage(attacker, defender, G){
+  const atkLevel = BASE_LEVEL + G.lvDiff;
+  const mit = 1 - defMitigation(defender.def, atkLevel);
+  const raw = attacker.atk * attacker.mult;
+  const base = raw * mit * (1 - G.res) * (1 + G.bonus);
+  return base; // 不含暴击
+}
+
+function expectedHit(attacker, defender, G){
+  return hitDamage(attacker, defender, G) * critFactor(attacker.cr, attacker.cd);
+}
+
+function dps(attacker, defender, G){
+  return expectedHit(attacker, defender, G) * attacker.aps;
+}
+
+function ttk(attacker, defender, G){
+  const d = dps(attacker, defender, G);
+  return d <= 0 ? Infinity : defender.hp / d;
+}
+
+/* 蒙特卡洛：逐击判定暴击，返回击杀所需秒数样本 */
+function simulateKill(attacker, defender, G, n){
+  const base = hitDamage(attacker, defender, G);
+  const {cr, cd, aps} = attacker;
+  const hp = defender.hp;
+  const out = new Float64Array(n);
+  for (let i = 0; i < n; i++){
+    let remain = hp, hits = 0;
+    // 逐击模拟；上限防止死循环
+    while (remain > 0 && hits < 100000){
+      const dmg = base * (Math.random() < cr ? cd : 1);
+      remain -= dmg;
+      hits++;
+    }
+    out[i] = hits / aps;
+  }
+  return out;
+}
+
+function quantile(sorted, q){
+  if (!sorted.length) return NaN;
+  const pos = (sorted.length - 1) * q;
+  const lo = Math.floor(pos), hi = Math.ceil(pos);
+  if (lo === hi) return sorted[lo];
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+/* ===== MODEL END ===== */
+
+/* ============================================================
+   渲染控件
+   ============================================================ */
+function fmt(p, v){
+  if (p.pct) return (v * 100).toFixed(0) + "%";
+  if (p.pctTxt) return (v * 100).toFixed(0) + "%";
+  if (p.step >= 1) return Math.round(v).toLocaleString("en-US");
+  return v.toFixed(2);
+}
+
+function buildControls(){
+  const mk = (host, spec, side, cls) => {
+    const box = document.getElementById(host);
+    box.className = cls === "G" ? "grid" : "";
+    spec.forEach(p => {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML = `<label for="${side}_${p.k}">${p.n}</label>
+        <input id="${side}_${p.k}" type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.v}">
+        <output id="out_${side}_${p.k}">${fmt(p, p.v)}</output>`;
+      box.appendChild(row);
+      const input = row.querySelector("input");
+      const out = row.querySelector("output");
+      input.addEventListener("input", () => {
+        state[side][p.k] = parseFloat(input.value);
+        out.textContent = fmt(p, parseFloat(input.value));
+        update();
+      });
+      state[side][p.k] = p.v;
+    });
+  };
+  mk("paramsA", SPEC_A, "A", "A");
+  mk("paramsB", SPEC_B, "B", "B");
+  mk("paramsG", SPEC_G, "G", "G");
+}
+
+/* ============================================================
+   更新
+   ============================================================ */
+let cacheA = null, cacheB = null;
+
+function update(){
+  const {A, B, G} = state;
+  const eA = expectedHit(A, B, G), eB = expectedHit(B, A, G);
+  const dA = dps(A, B, G), dB = dps(B, A, G);
+  const tA = ttk(A, B, G), tB = ttk(B, A, G);
+
+  const cards = [
+    ["A 单次期望伤害", eA.toFixed(0), ""],
+    ["A 的 DPS", dA.toFixed(0), "/秒"],
+    ["A 击杀 B 需要", tA.toFixed(1), "秒"],
+    ["B 击杀 A 需要", tB.toFixed(1), "秒"]
+  ];
+  document.getElementById("kpis").innerHTML = cards.map(([k,v,u]) =>
+    `<div class="kpi"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div></div>`
+  ).join("");
+
+  const win = tA < tB ? "A" : "B";
+  const gap = Math.abs(tA - tB);
+  const ratio = (Math.min(tA,tB) / Math.max(tA,tB) * 100);
+  const K = 800 + 8 * (BASE_LEVEL + G.lvDiff);
+  const ehpA = A.hp * (A.def + K) / K;
+  const ehpB = B.hp * (B.def + K) / K;
+  const v = document.getElementById("verdict");
+  v.innerHTML = `<div><b>${win} 先杀死对方。</b>
+      相差 ${gap.toFixed(1)} 秒，弱势一方只能撑到对方 ${ratio.toFixed(0)}% 的时间。</div>
+    <div style="font-size:12.5px;color:#6b7280">DPS 比 ${(dA/dB).toFixed(2)} ｜ 有效生命比 ${(ehpA/ehpB).toFixed(2)}</div>`;
+
+  drawSensitivity(tA, tB);
+  drawHistogram();
+
+  // 明细表
+  const atkLevel = BASE_LEVEL + G.lvDiff;
+  const mitB = defMitigation(B.def, atkLevel), mitA = defMitigation(A.def, atkLevel);
+  const rows = [
+    ["攻击力 × 倍率", (A.atk*A.mult).toFixed(0), (B.atk*B.mult).toFixed(0)],
+    ["防御减免后", (1-mitB).toFixed(3), (1-mitA).toFixed(3)],
+    ["抗性乘区", (1-G.res).toFixed(3), (1-G.res).toFixed(3)],
+    ["增伤乘区", (1+G.bonus).toFixed(3), (1+G.bonus).toFixed(3)],
+    ["暴击乘区", critFactor(A.cr,A.cd).toFixed(3), critFactor(B.cr,B.cd).toFixed(3)],
+    ["单次期望伤害", eA.toFixed(0), eB.toFixed(0)],
+    ["攻速", A.aps.toFixed(2), B.aps.toFixed(2)],
+    ["DPS", dA.toFixed(0), dB.toFixed(0)],
+    ["目标生命", B.hp.toLocaleString("en-US"), A.hp.toLocaleString("en-US")],
+    ["击杀所需秒数", tA.toFixed(1), tB.toFixed(1)]
+  ];
+  document.getElementById("tblDetail").innerHTML =
+    "<tr><th>项目</th><th>A</th><th>B</th></tr>" +
+    rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+
+  updateReverse();
+}
+
+/* ============================================================
+   敏感性曲线
+   ============================================================ */
+function drawSensitivity(){
+  const cv = document.getElementById("cvSens");
+  const ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  const padL = 52, padR = 14, padT = 14, padB = 34;
+
+  const {A, B, G} = state;
+  const xs = [];
+  for (let m = 0.5; m <= 1.5001; m += 0.02) xs.push(m);
+
+  const ysA = xs.map(m => {
+    const at = {...A, atk: A.atk * m};
+    return ttk(at, B, G);
+  });
+  const ysB = xs.map(m => {
+    const bt = {...B, atk: B.atk * m};
+    return ttk(bt, A, G);
+  });
+
+  const all = ysA.concat(ysB).filter(v => isFinite(v));
+  let yMax = Math.max(1, Math.min(all.length ? Math.max.apply(null, all) : 1, 200));
+  const xMin = 0.5, xMax = 1.5;
+
+  ctx.clearRect(0,0,W,H);
+  // 网格
+  ctx.strokeStyle = "#eceef1"; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++){
+    const y = padT + (H-padT-padB) * i/4;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W-padR, y); ctx.stroke();
+  }
+  for (let i = 0; i <= 5; i++){
+    const x = padL + (W-padL-padR) * i/5;
+    ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, H-padB); ctx.stroke();
+  }
+
+  const X = v => padL + (v - xMin)/(xMax-xMin) * (W-padL-padR);
+  const Y = v => H-padB - Math.min(v, yMax)/yMax * (H-padT-padB);
+
+  const line = (ys, color) => {
+    ctx.beginPath();
+    ys.forEach((y, i) => {
+      const px = X(xs[i]), py = Y(isFinite(y) ? y : yMax);
+      i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    });
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
+  };
+  line(ysA, "#c8452d");
+  line(ysB, "#2f6f6b");
+
+  // 当前点
+  const cur = (ys, color) => {
+    const idx = Math.round((1 - xMin)/0.02);
+    ctx.beginPath(); ctx.arc(X(1), Y(ys[idx]), 4.5, 0, Math.PI*2);
+    ctx.fillStyle = color; ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+  };
+  cur(ysA, "#c8452d"); cur(ysB, "#2f6f6b");
+
+  // 轴标
+  ctx.fillStyle = "#8b95a1"; ctx.font = "12px Microsoft YaHei"; ctx.textAlign = "center";
+  for (let i = 0; i <= 5; i++){
+    const v = xMin + (xMax-xMin)*i/5;
+    ctx.fillText(v.toFixed(1) + "×", X(v), H - 12);
+  }
+  ctx.textAlign = "right";
+  for (let i = 0; i <= 4; i++){
+    const v = yMax * i/4;
+    ctx.fillText(v.toFixed(0) + "s", padL - 8, Y(v) + 4);
+  }
+  ctx.textAlign = "left";
+  ctx.fillText("攻击力倍数", padL, 11);
+}
+
+/* ============================================================
+   分布直方图
+   ============================================================ */
+function drawHistogram(){
+  const {A, B, G} = state;
+  const N = 4000;
+  const sA = Array.from(simulateKill(A, B, G, N)).sort((a,b)=>a-b);
+  const sB = Array.from(simulateKill(B, A, G, N)).sort((a,b)=>a-b);
+
+  const cv = document.getElementById("cvHist");
+  const ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  const padL = 52, padR = 14, padT = 14, padB = 34;
+
+  const merged = sA.concat(sB).sort((a,b)=>a-b);
+  const hi = Math.max(1, quantile(merged, 0.995) * 1.02);
+  const bins = 40;
+  const hist = (arr) => {
+    const h = new Array(bins).fill(0);
+    arr.forEach(v => {
+      if (v > hi) return;
+      const i = Math.min(bins-1, Math.floor(v/hi*bins));
+      h[i]++;
+    });
+    return h;
+  };
+  const hA = hist(sA), hB = hist(sB);
+  const yMax = Math.max.apply(null, hA.concat(hB)) || 1;
+
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle = "#eceef1";
+  for (let i = 0; i <= 4; i++){
+    const y = padT + (H-padT-padB)*i/4;
+    ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(W-padR,y); ctx.stroke();
+  }
+
+  const bw = (W-padL-padR)/bins;
+  const draw = (h, color, offset) => {
+    ctx.fillStyle = color;
+    h.forEach((c, i) => {
+      const bh = c/yMax * (H-padT-padB);
+      ctx.fillRect(padL + i*bw + offset, H-padB-bh, bw*0.46, bh);
+    });
+  };
+  draw(hA, "rgba(200,69,45,.78)", 0);
+  draw(hB, "rgba(47,111,107,.72)", bw*0.5);
+
+  // 中位数线
+  const mk = (q, color, dash) => {
+    const v = quantile(sA, q);
+    if (v > hi) return;
+    const x = padL + v/hi*(W-padL-padR);
+    ctx.beginPath();
+    ctx.setLineDash(dash);
+    ctx.moveTo(x, padT); ctx.lineTo(x, H-padB);
+    ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  mk(0.5, "#c8452d", [5,4]);
+
+  ctx.fillStyle = "#8b95a1"; ctx.font = "12px Microsoft YaHei"; ctx.textAlign = "center";
+  for (let i = 0; i <= 5; i++){
+    const v = hi*i/5;
+    ctx.fillText(v.toFixed(1) + "s", padL + (W-padL-padR)*i/5, H-12);
+  }
+  ctx.textAlign = "right";
+  for (let i = 0; i <= 4; i++){
+    ctx.fillText(Math.round(yMax*i/4), padL-8, H-padB-(H-padT-padB)*i/4+4);
+  }
+  ctx.textAlign = "left";
+  ctx.fillText("次", padL, 11);
+
+  const p = (arr, q) => quantile(arr, q).toFixed(1);
+  document.getElementById("histLegend").innerHTML =
+    `<span><i style="background:#c8452d"></i>A 杀 B　P50 ${p(sA,.5)}s ｜ P90 ${p(sA,.9)}s</span>
+     <span><i style="background:#2f6f6b"></i>B 杀 A　P50 ${p(sB,.5)}s ｜ P90 ${p(sB,.9)}s</span>`;
+}
+
+/* ============================================================
+   反推
+   ============================================================ */
+function updateReverse(){
+  const {A, B, G} = state;
+  const target = parseFloat(document.getElementById("targetTTK").value) || 20;
+  const needDps = B.hp / target;
+  const perAtk = dps({...A, atk: 1}, B, G);   // 每 1 点攻击力的 DPS
+  const needAtk = needDps / perAtk;
+  document.getElementById("reqAtk").textContent = needAtk.toFixed(0);
+  document.getElementById("reqMul").textContent = (needAtk / A.atk).toFixed(2);
+}
+
+/* ============================================================
+   交互
+   ============================================================ */
+function setSide(side, vals){
+  const spec = side === "A" ? SPEC_A : SPEC_B;
+  spec.forEach(p => {
+    if (vals[p.k] === undefined) return;
+    state[side][p.k] = vals[p.k];
+    const input = document.getElementById(side + "_" + p.k);
+    const out = document.getElementById("out_" + side + "_" + p.k);
+    if (input){ input.value = vals[p.k]; out.textContent = fmt(p, vals[p.k]); }
+  });
+  update();
+}
+
+document.getElementById("btnApply").addEventListener("click", () => {
+  const v = parseFloat(document.getElementById("reqAtk").textContent.replace(/,/g,""));
+  if (isFinite(v)){
+    const clamped = Math.min(SPEC_A[0].max, Math.max(SPEC_A[0].min, v));
+    setSide("A", {atk: Math.round(clamped)});
+  }
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  setSide("A", DEF.A); setSide("B", DEF.B);
+  SPEC_G.forEach(p => {
+    state.G[p.k] = p.v;
+    const input = document.getElementById("G_"+p.k), out = document.getElementById("out_G_"+p.k);
+    if (input){ input.value = p.v; out.textContent = fmt(p, p.v); }
+  });
+  document.getElementById("targetTTK").value = 20;
+  update();
+});
+document.getElementById("targetTTK").addEventListener("input", updateReverse);
+
+document.getElementById("btnCsv").addEventListener("click", () => {
+  const {A,B,G} = state;
+  const tA = ttk(A,B,G), tB = ttk(B,A,G);
+  const lines = [
+    ["参数","A","B","全局"],
+    ...SPEC_A.map(p => [p.n, A[p.k], B[p.k] ?? "", ""]),
+    ...SPEC_G.map(p => [p.n, "", "", G[p.k]]),
+    ["A单次期望伤害", expectedHit(A,B,G).toFixed(2), "", ""],
+    ["B单次期望伤害", "", expectedHit(B,A,G).toFixed(2), ""],
+    ["A DPS", dps(A,B,G).toFixed(2), "", ""],
+    ["B DPS", "", dps(B,A,G).toFixed(2), ""],
+    ["A杀B秒数", tA.toFixed(2), "", ""],
+    ["B杀A秒数", "", tB.toFixed(2), ""],
+    ["先手方", tA < tB ? "A" : "B", "", ""]
+  ];
+  const csv = "\uFEFF" + lines.map(r => r.join(",")).join("\r\n");
+  const blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "combat_sim_result.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+/* ============================================================
+   启动
+   ============================================================ */
+buildControls();
+update();
+</script>
+</body>
+</html>
